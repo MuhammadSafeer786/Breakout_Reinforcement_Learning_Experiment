@@ -2,3 +2,5 @@ __pycache__
 /venv
 qlearning.pkl
 .vscode
+Breakout_RL_Improvement_Spec.md
+assets/training_log.json

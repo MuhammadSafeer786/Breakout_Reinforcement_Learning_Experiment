@@ -63,48 +63,122 @@ class BreakoutEnv:
 
         return self.get_state()
 
-    def velocity_bin(self, value):
+    def reflect(self, x, lo, hi):
 
-        speed = max(
-            -BALL_MAX_SPEED,
-            min(BALL_MAX_SPEED, value)
+        span = hi - lo
+
+        if span <= 0:
+            return lo
+
+        period = 2 * span
+
+        x = (x - lo) % period
+
+        if x > span:
+            x = period - x
+
+        return lo + x
+
+    def predict_landing_x(self):
+
+        target_y = self.paddle.top
+
+        dx = self.ball_dx
+        dy = self.ball_dy
+
+        if dy == 0:
+            dy = 0.01
+
+        if dy < 0:
+
+            # Ball moving up: predict the bounce off the
+            # top wall, then travel down to target_y.
+
+            t_to_top = (BALL_RADIUS - self.ball_y) / dy
+
+            x_at_top = self.reflect(
+                self.ball_x + dx * t_to_top,
+                BALL_RADIUS,
+                WIDTH - BALL_RADIUS
+            )
+
+            remaining_t = (
+                (target_y - BALL_RADIUS) / abs(dy)
+            )
+
+            landing_x = x_at_top + dx * remaining_t
+
+        else:
+
+            t = (target_y - self.ball_y) / dy
+            landing_x = self.ball_x + dx * t
+
+        return self.reflect(
+            landing_x,
+            BALL_RADIUS,
+            WIDTH - BALL_RADIUS
         )
 
-        normalized = (
-            speed + BALL_MAX_SPEED
-        ) / (2 * BALL_MAX_SPEED)
+    def bricks_left_bin(self):
 
-        return int(
-            normalized * (VELOCITY_BINS - 1)
+        remaining = len(self.bricks)
+
+        for i, upper in enumerate(BRICKS_LEFT_BUCKETS):
+            if remaining <= upper:
+                return i
+
+        return len(BRICKS_LEFT_BUCKETS)
+
+    def signed_bin(self, value, bin_size):
+
+        magnitude = int(abs(value) // bin_size)
+
+        return magnitude if value >= 0 else -magnitude
+
+    def urgency_bin(self):
+
+        # 0 = receding, 1 = approaching far, 2 = approaching mid,
+        # 3 = approaching close. Collapses ball_y + dy_direction
+        # into one coarse "how soon do I need to be in position" axis.
+
+        if self.ball_dy < 0:
+            return 0
+
+        distance = max(0, self.paddle.top - self.ball_y)
+
+        if distance < URGENCY_CLOSE:
+            return 3
+        elif distance < URGENCY_MID:
+            return 2
+        else:
+            return 1
+
+    def landing_potential(self):
+
+        distance = abs(
+            self.paddle.centerx - self.predict_landing_x()
         )
 
+        return -distance / WIDTH
 
     def get_state(self):
 
+        landing_offset = (
+            self.predict_landing_x() - self.paddle.centerx
+        )
+
         return (
 
-            int(
-                self.paddle.centerx
-                // POSITION_BIN
+            self.signed_bin(
+                landing_offset,
+                LANDING_OFFSET_BIN
             ),
 
-            int(
-                self.ball_x
-                // POSITION_BIN
-            ),
+            self.urgency_bin(),
 
-            int(
-                self.ball_y
-                // POSITION_BIN
-            ),
+            1 if self.ball_dx >= 0 else -1,
 
-            self.velocity_bin(
-                self.ball_dx
-            ),
-
-            self.velocity_bin(
-                self.ball_dy
-            ),
+            self.bricks_left_bin(),
         )
     def stabilize_angle(self):
 
@@ -377,7 +451,7 @@ class BreakoutEnv:
 
         self.score += 10
 
-        reward += 10
+        reward += 20
 
         destroyed = self.score // 10
 
@@ -405,6 +479,8 @@ class BreakoutEnv:
             )
 
         reward = -0.01
+
+        prev_potential = self.landing_potential()
 
         self.move_paddle(action)
 
@@ -436,6 +512,12 @@ class BreakoutEnv:
             reward += self.paddle_collision()
             reward += self.brick_collision()
 
+        new_potential = self.landing_potential()
+
+        reward += SHAPING_WEIGHT * (
+            SHAPING_GAMMA * new_potential - prev_potential
+        )
+
         if self.ball_y > HEIGHT:
 
             reward = -100
@@ -443,7 +525,7 @@ class BreakoutEnv:
 
         if len(self.bricks) == 0:
 
-            reward = 200
+            reward = 100
             self.done = True
 
         return (

@@ -10,6 +10,8 @@ def save_model(agent):
 
         "q": agent.q,
 
+        "visits": agent.visits,
+
         "epsilon": agent.epsilon,
 
         "episodes": agent.episodes,
@@ -40,6 +42,8 @@ def load_model(agent):
         data = pickle.load(f)
 
     agent.q = data["q"]
+
+    agent.visits = data.get("visits", {})
 
     agent.epsilon = data["epsilon"]
 

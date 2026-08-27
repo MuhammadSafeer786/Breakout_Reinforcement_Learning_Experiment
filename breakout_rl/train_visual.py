@@ -156,6 +156,8 @@ while running:
             next_state
         )
 
+        agent.decay()
+
         state = next_state
 
         episode_reward += reward
@@ -243,12 +245,6 @@ while running:
 
     if len(env.bricks) == 0:
         agent.total_wins += 1
-
-    if len(env.bricks) == 0:
-
-        agent.total_wins += 1
-
-    agent.decay()
 
     if episode % SAVE_INTERVAL == 0:
 
