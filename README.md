@@ -7,7 +7,7 @@
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Algorithm](https://img.shields.io/badge/algorithm-tabular%20Q--learning-orange)
 
-![Gameplay](assets/gameplay.png)
+![Gameplay](assets\gameplay_training.png)
 
 This repo is a physics-accurate Breakout implementation built as a testbed for
 a single question: **how far can a plain tabular Q-learning agent go if the
